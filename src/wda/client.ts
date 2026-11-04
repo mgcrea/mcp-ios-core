@@ -355,7 +355,7 @@ export class WdaClient {
 
   /**
    * Empty a text field. A separate route because `setValue` never clears:
-   * WebDriverAgent 16.12.3 types its text with `shouldClear:NO`.
+   * WebDriverAgent types its text with `shouldClear:NO` — 16.12.3, and still 16.15.3.
    */
   async clear(uuid: string): Promise<void> {
     await this.withSession((id) =>

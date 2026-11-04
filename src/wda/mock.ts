@@ -1,7 +1,8 @@
 /**
  * A WebDriverAgent stand-in, shipped rather than kept in a test folder.
  *
- * It is here because it encodes four things about WDA 16.12.3 that are
+ * It is here because it encodes four things about WDA 16.12.3 (all four
+ * re-checked on 16.15.3, Xcode 27.2, iPhone Duo on iOS 27.1) that are
  * expensive to rediscover and must never differ between the two servers:
  *
  *  - `/source` reports booleans as the **strings** `"1"` and `"0"` — not

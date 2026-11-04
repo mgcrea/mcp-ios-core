@@ -90,7 +90,7 @@ export const shortType = (type: string | undefined): string =>
 /**
  * WDA's JSON source reports booleans as the strings `"1"` and `"0"` — not
  * `"true"`/`"false"`, and not JSON booleans. Measured against WDA 16.12.3 on
- * iOS 26.6.1; accepting all three costs nothing and the narrow version of this
+ * iOS 26.6.1, unchanged on 16.15.3 (iOS 27.1); accepting all three costs nothing and the narrow version of this
  * check silently filtered out every element on the screen.
  */
 export const isTrue = (value: string | boolean | undefined): boolean =>
