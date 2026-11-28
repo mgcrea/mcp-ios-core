@@ -148,6 +148,41 @@ describe("the shared tool factories", () => {
     expect(actions).toBeDefined();
     expect(JSON.stringify(actions?.body)).toContain('"pointerMove"');
   });
+
+  it("holds a drag still with a stationary move, never a pause", async () => {
+    // A pause before a move is folded into the move by XCTest, so the finger
+    // never rests and iOS starts no drag session (WDA 16.12.3, iOS 27.0).
+    const log: { method: string; path: string; body: unknown }[] = [];
+    const host = fakeHost({ fetch: wdaMock({}, log) });
+    const harness = await connect((server) => registerInputTools(server, cfg({ host })));
+    const sent = async (args: Record<string, unknown>) => {
+      log.length = 0;
+      await harness.call("ios_simulator_swipe", { ...args, screenshot: false, settle_ms: 0 });
+      const body = log.find((entry) => entry.path.endsWith("/actions"))?.body as {
+        actions: { actions: Record<string, unknown>[] }[];
+      };
+      return body.actions[0]!.actions;
+    };
+    const points = { from_x: 300, from_y: 500, to_x: 100, to_y: 500 };
+
+    expect((await sent(points)).map((a) => a.type)).toEqual([
+      "pointerMove",
+      "pointerDown",
+      "pointerMove",
+      "pointerUp",
+    ]);
+
+    const held = await sent({ ...points, hold_ms: 700, duration_ms: 1000 });
+    expect(held.some((a) => a.type === "pause")).toBe(false);
+    expect(held).toEqual([
+      { type: "pointerMove", duration: 0, x: 300, y: 500 },
+      { type: "pointerDown", button: 0 },
+      { type: "pointerMove", duration: 700, x: 300, y: 500 },
+      { type: "pointerMove", duration: 1000, x: 100, y: 500 },
+      { type: "pointerMove", duration: 300, x: 100, y: 500 },
+      { type: "pointerUp", button: 0 },
+    ]);
+  });
 });
 
 describe("the UI tree", () => {

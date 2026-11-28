@@ -116,6 +116,39 @@ const tapActions = (x: number, y: number, holdMs: number): PointerAction[] => [
   { type: "pointerUp", button: 0 },
 ];
 
+/** How long a held drag rests over its destination before letting go. */
+const DROP_DWELL_MS = 300;
+
+/**
+ * A swipe, or with `holdMs` a drag-and-drop: press, hold still, move, release.
+ *
+ * The hold is a `pointerMove` to the point the finger is already on, never a
+ * `pause`. WebDriverAgent turns a pause into nothing more than a later offset
+ * for the next event, and XCTest interpolates a move from the previous event's
+ * time — so `pointerDown, pause 800, pointerMove 1000` sets the finger moving
+ * at once and spreads the move over 1800 ms. The pause before a `pointerUp`
+ * (the tap's long press) is unaffected, because the release is a single event
+ * at its offset. Measured on WDA 16.12.3 and iOS 27.0: with a pause, a SwiftUI
+ * `.draggable` never lifts and its scroll view scrolls instead; with the
+ * stationary move it lifts and drops.
+ *
+ * A held drag also rests over its destination before releasing, as a hand
+ * does, so the drop target has had a chance to accept it.
+ */
+const swipeActions = (
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  durationMs: number,
+  holdMs: number,
+): PointerAction[] => [
+  { type: "pointerMove", duration: 0, ...from },
+  { type: "pointerDown", button: 0 },
+  ...(holdMs > 0 ? [{ type: "pointerMove" as const, duration: holdMs, ...from }] : []),
+  { type: "pointerMove", duration: durationMs, ...to },
+  ...(holdMs > 0 ? [{ type: "pointerMove" as const, duration: DROP_DWELL_MS, ...to }] : []),
+  { type: "pointerUp", button: 0 },
+];
+
 /**
  * The drive half.
  *
@@ -308,7 +341,9 @@ export const registerInputTools = <T extends ScreenTargetRef>(
         "Drag from one point to another, in points — how you scroll a list, pull to refresh, or " +
         "swipe a row open. To scroll down a page, swipe from low on the screen to high on it. " +
         "`duration_ms` is what separates a scroll from a fling: a short one throws the list past " +
-        "where you aimed.",
+        "where you aimed. To drag and drop — move an item that lifts under the finger, reorder a " +
+        "row, rearrange icons — pass `hold_ms`: without the hold, iOS reads the same motion as a " +
+        "scroll and nothing is picked up.",
       inputSchema: z.object({
         device: targetArg,
         from_x: xArg,
@@ -325,24 +360,41 @@ export const registerInputTools = <T extends ScreenTargetRef>(
             "How long the drag takes. 400 is a controlled scroll; under 150 becomes a fling with " +
               "momentum, which lands somewhere you did not choose.",
           ),
+        hold_ms: z
+          .number()
+          .int()
+          .min(0)
+          .max(10_000)
+          .default(0)
+          .describe(
+            "Press and hold still this long before moving. 0 is a scroll or a swipe. Around 700 " +
+              "lifts a drag-and-drop item first, which is what iOS needs before a drag session " +
+              "starts; the finger then also rests briefly over the destination before letting go.",
+          ),
         screenshot: screenshotArg,
         settle_ms: settleArg,
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     },
-    async ({ device, from_x, from_y, to_x, to_y, duration_ms, screenshot, settle_ms }) =>
+    async ({ device, from_x, from_y, to_x, to_y, duration_ms, hold_ms, screenshot, settle_ms }) =>
       wrapResult(async () => {
         const target = await host.resolveTarget(device);
-        await host.wda(target).pointer([
-          { type: "pointerMove", duration: 0, x: from_x, y: from_y },
-          { type: "pointerDown", button: 0 },
-          { type: "pointerMove", duration: duration_ms, x: to_x, y: to_y },
-          { type: "pointerUp", button: 0 },
-        ]);
+        await host
+          .wda(target)
+          .pointer(
+            swipeActions({ x: from_x, y: from_y }, { x: to_x, y: to_y }, duration_ms, hold_ms),
+          );
         return actionResult(
           host,
           target,
-          { swiped: { from: [from_x, from_y], to: [to_x, to_y], durationMs: duration_ms } },
+          {
+            swiped: {
+              from: [from_x, from_y],
+              to: [to_x, to_y],
+              durationMs: duration_ms,
+              ...(hold_ms > 0 ? { holdMs: hold_ms } : {}),
+            },
+          },
           { screenshot, settleMs: settle_ms, ...tail },
         );
       }),
