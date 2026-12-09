@@ -5,7 +5,7 @@ import { IosError } from "#/errors";
 import { toolNames, type ScreenHost, type ScreenNaming, type ScreenTargetRef } from "#/screen";
 import { renderScreenshot } from "#/screenshot";
 import { createArgs } from "#/tools/args";
-import { elementQuery, preferControls } from "#/tools/locator";
+import { elementQuery, findPreferringControls } from "#/tools/locator";
 import { ok, okImage, wrapResult, type ToolResult } from "#/tools/result";
 import type { PointerAction } from "#/wda/client";
 
@@ -275,18 +275,10 @@ export const registerInputTools = <T extends ScreenTargetRef>(
         // the tree themselves. Two round trips only in the case where the label
         // belongs to nothing tappable — which is the case that was previously
         // succeeding while doing nothing at all.
-        const narrowing = index === undefined && label !== undefined;
-        let query = narrowing ? preferControls(base) : base;
-        let uuids = await wda.findElements(query.using, query.value);
-        let preferredControl = false;
-        if (narrowing && uuids.length > 0) {
-          preferredControl = true;
-        } else if (narrowing) {
-          // A `StaticText` is still tappable, and refusing one here would break
-          // every screen whose only affordance is a piece of text.
-          query = base;
-          uuids = await wda.findElements(query.using, query.value);
-        }
+        const { uuids, preferredControl } =
+          index === undefined && label !== undefined
+            ? await findPreferringControls(wda, base)
+            : { uuids: await wda.findElements(base.using, base.value), preferredControl: false };
 
         const at = index ?? 0;
         const chosen = uuids[at];
@@ -442,7 +434,13 @@ export const registerInputTools = <T extends ScreenTargetRef>(
 
         if (id !== undefined || label !== undefined) {
           const { using, value } = elementQuery({ id, label }, names.uiTree);
-          const uuid = (await wda.findElements(using, value))[0];
+          // A label is narrowed to controls first, as tap_element does: the
+          // form row around a field repeats its label and comes first.
+          const uuid = (
+            label !== undefined
+              ? (await findPreferringControls(wda, { using, value })).uuids
+              : await wda.findElements(using, value)
+          )[0];
           if (!uuid) {
             throw new IosError(`No field matched ${using} ${value}.`, {
               remedy: `Call ${names.uiTree} with detail "all" to see the fields on screen.`,

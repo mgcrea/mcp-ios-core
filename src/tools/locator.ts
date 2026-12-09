@@ -8,7 +8,7 @@
 
 import { IosError } from "#/errors";
 import { INTERACTIVE_TYPES } from "#/ui-tree";
-import type { Locator } from "#/wda/client";
+import type { Locator, WdaClient } from "#/wda/client";
 
 /** NSPredicate strings are double-quoted; a label containing one would end it early. */
 export const quote = (value: string): string =>
@@ -46,6 +46,22 @@ export const preferControls = (query: ElementQuery): ElementQuery => ({
   using: "predicate string",
   value: `(${query.value}) AND (${CONTROL_PREDICATE})`,
 });
+
+/**
+ * Search the narrowed query first and the caller's own one only when nothing
+ * matched it, so a label lands on the control rather than on a container that
+ * repeats it, without refusing a screen whose only affordance is a piece of
+ * text. Two round trips only when no control carries the label.
+ */
+export const findPreferringControls = async (
+  wda: WdaClient,
+  query: ElementQuery,
+): Promise<{ uuids: string[]; preferredControl: boolean }> => {
+  const narrowed = preferControls(query);
+  const controls = await wda.findElements(narrowed.using, narrowed.value);
+  if (controls.length > 0) return { uuids: controls, preferredControl: true };
+  return { uuids: await wda.findElements(query.using, query.value), preferredControl: false };
+};
 
 /**
  * What carries a screen's labels without being the thing labelled: the

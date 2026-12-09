@@ -713,6 +713,41 @@ describe("typing", () => {
     expect(clear).toBeGreaterThan(-1);
     expect(clear).toBeLessThan(value);
   });
+
+  it("focuses the field, not the container that repeats its label", async () => {
+    // The same depth-first trap as tap_element: the form row wrapping a field
+    // carries its label too, and comes first.
+    const log: WdaRequest[] = [];
+    const host = fakeHost({
+      fetch: elementsBy(
+        (p) => (p.includes("XCUIElementTypeTextField") ? ["FIELD"] : ["ROW", "FIELD"]),
+        log,
+      ),
+    });
+    const harness = await connect((server) => registerInputTools(server, cfg({ host })));
+    const result = await harness.call("ios_simulator_type", {
+      label: "Name",
+      text: "Monstera",
+      screenshot: false,
+    });
+    expect(result.isToolError).toBe(false);
+    expect(log.map((r) => r.path)).toContain("/session/S1/element/FIELD/click");
+  });
+
+  it("still finds a field only a non-control carries the label of", async () => {
+    const log: WdaRequest[] = [];
+    const host = fakeHost({
+      fetch: elementsBy((p) => (p.includes("XCUIElementTypeTextField") ? [] : ["OTHER"]), log),
+    });
+    const harness = await connect((server) => registerInputTools(server, cfg({ host })));
+    const result = await harness.call("ios_simulator_type", {
+      label: "Name",
+      text: "Monstera",
+      screenshot: false,
+    });
+    expect(result.isToolError).toBe(false);
+    expect(log.map((r) => r.path)).toContain("/session/S1/element/OTHER/click");
+  });
 });
 
 /** WDA answering `/alert/text` with a real alert instead of its usual 404. */
