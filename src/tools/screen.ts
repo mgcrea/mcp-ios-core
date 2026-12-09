@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { IosError } from "#/errors";
 import { toolNames, type ScreenTargetRef } from "#/screen";
-import { renderScreenshot } from "#/screenshot";
+import { captureScreen } from "#/screenshot";
 import { createArgs } from "#/tools/args";
 import { actionCopy, actionResult, sleep, type ScreenToolsConfig } from "#/tools/input";
 import { elementQuery, preferControls, withoutContainers } from "#/tools/locator";
@@ -104,17 +104,7 @@ export const registerScreenTools = <T extends ScreenTargetRef>(
     async ({ device, max_dimension, quality, save_path }) =>
       wrapResult(async () => {
         const target = await host.resolveTarget(device);
-        // Capture first, then ask for the geometry *of that capture*: a host
-        // with no orientation source of its own can only work it out from the
-        // image, and the other order leaves it guessing.
-        const png = await (host.screenshotPng?.(target) ?? host.wda(target).screenshot());
-        const display = await host.display(target, png);
-        const rendered = await renderScreenshot({
-          pngBase64: png,
-          display,
-          sipsPath: host.sipsPath,
-          exec: host.exec,
-          timeoutMs: host.execTimeoutMs,
+        const { display, rendered } = await captureScreen(host, target, {
           maxDimension: max_dimension,
           quality,
           savePath: save_path,

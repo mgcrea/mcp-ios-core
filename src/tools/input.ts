@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { IosError } from "#/errors";
 import { toolNames, type ScreenHost, type ScreenNaming, type ScreenTargetRef } from "#/screen";
-import { renderScreenshot } from "#/screenshot";
+import { captureScreen } from "#/screenshot";
 import { createArgs } from "#/tools/args";
 import { elementQuery, findPreferringControls } from "#/tools/locator";
 import { ok, okImage, wrapResult, type ToolResult } from "#/tools/result";
@@ -79,17 +79,9 @@ export const actionResult = async <T extends ScreenTargetRef>(
   // capture failure is still the error reported, as when the two ran in turn.
   const alertQuery = wda.alertText();
   alertQuery.catch(() => {});
-  // Prefer the host's own capture when it has one: a simulator can screenshot
-  // through `simctl` with no runner at all, and going through WebDriverAgent
+  // The host's own capture lane, when it has one: going through WebDriverAgent
   // here would make every action depend on a lane the screenshot does not need.
-  const pngBase64 = await (host.screenshotPng?.(target) ?? wda.screenshot());
-  const display = await host.display(target, pngBase64);
-  const rendered = await renderScreenshot({
-    pngBase64,
-    display,
-    sipsPath: host.sipsPath,
-    exec: host.exec,
-    timeoutMs: host.execTimeoutMs,
+  const { rendered } = await captureScreen(host, target, {
     quality: 70,
     ...(opts.emptyRemedy ? { emptyRemedy: opts.emptyRemedy } : {}),
   });

@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import type { DisplayInfo } from "#/display";
 import { IosError } from "#/errors";
 import { assertNoShellMetachars, type ExecImpl } from "#/exec";
+import type { ScreenHost, ScreenTargetRef } from "#/screen";
 
 /**
  * Downscaling, and the coordinate space it decides.
@@ -189,4 +190,30 @@ export const renderScreenshot = async (opts: RenderOptions): Promise<RenderedScr
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+};
+
+/**
+ * Capture a target's screen and render it, the one way every tool does it.
+ *
+ * The host's own capture lane wins when it has one: a simulator screenshots
+ * through `simctl` with no runner at all. And the geometry is asked for *after*
+ * the capture and about it, because a host with no orientation source of its
+ * own can only work orientation out from the image.
+ */
+export const captureScreen = async <T extends ScreenTargetRef>(
+  host: ScreenHost<T>,
+  target: T,
+  render: Pick<RenderOptions, "maxDimension" | "quality" | "savePath" | "emptyRemedy">,
+): Promise<{ display: DisplayInfo; rendered: RenderedScreenshot }> => {
+  const pngBase64 = await (host.screenshotPng?.(target) ?? host.wda(target).screenshot());
+  const display = await host.display(target, pngBase64);
+  const rendered = await renderScreenshot({
+    pngBase64,
+    display,
+    sipsPath: host.sipsPath,
+    exec: host.exec,
+    timeoutMs: host.execTimeoutMs,
+    ...render,
+  });
+  return { display, rendered };
 };
