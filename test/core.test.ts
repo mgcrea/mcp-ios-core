@@ -918,7 +918,69 @@ describe("the WebDriverAgent client", () => {
   it("swallows the 404 that means there is simply no alert", async () => {
     expect(await client(wdaMock()).alertText()).toBeUndefined();
   });
+
+  it("recreates a session WebDriverAgent has forgotten, once, and retries", async () => {
+    const log: WdaRequest[] = [];
+    let sizeCalls = 0;
+    const c = client(
+      wdaMock(
+        {
+          "/window/size": () => {
+            sizeCalls += 1;
+            return sizeCalls === 1
+              ? failure(404, { error: "invalid session id", message: "Session does not exist" })
+              : wdaValue({ width: 402, height: 874 });
+          },
+        },
+        log,
+      ),
+    );
+    expect(await c.windowSize()).toEqual({ width: 402, height: 874 });
+    expect(log.filter((r) => r.path === "/session")).toHaveLength(2);
+  });
+
+  it("says no foreground app is visible when a fresh session hits the same wall", async () => {
+    // An unauthorized runner: POST /session succeeds, and the fresh session
+    // still answers with the dead `local.pid.0` handle.
+    const c = client(
+      wdaMock({
+        "/window/size": () =>
+          failure(500, {
+            error: "unknown error",
+            message: "Application 'local.pid.0' is not running",
+          }),
+      }),
+      { noForegroundApp: "Authorize the runner." },
+    );
+    const err = await c.windowSize().catch((e: unknown) => e);
+    expect(err).toMatchObject({ name: "WdaError", remedy: "Authorize the runner." });
+    expect((err as Error).message).toContain("cannot see any foreground application");
+  });
+
+  it("recognises the unauthorized XCTest lane by its domain and code", async () => {
+    const c = client(
+      async () =>
+        failure(500, {
+          error: "unknown error",
+          message: "Error Domain=com.apple.dt.XCTDaemonErrorDomain Code=41",
+        }),
+      { notAuthorized: "Enable UI Automation." },
+    );
+    await expect(c.status()).rejects.toMatchObject({ remedy: "Enable UI Automation." });
+  });
 });
+
+const wdaValue = (value: unknown): Response =>
+  new Response(JSON.stringify({ value, sessionId: "S1" }), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+
+const failure = (status: number, value: { error: string; message: string }): Response =>
+  new Response(JSON.stringify({ value }), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
 
 const logFile = async (text: string | Buffer): Promise<string> => {
   const dir = await mkdtemp(join(tmpdir(), "ios-core-logs-"));
