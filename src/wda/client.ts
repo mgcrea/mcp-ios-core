@@ -159,12 +159,13 @@ export class WdaClient {
     // errors come back looking like successes.
     const failure = asValueError(envelope.value);
     if (!res.ok || failure) {
+      const remedy = this.remedyFor(failure);
       throw new WdaError(
         `WebDriverAgent ${method} ${path} failed: ${failure?.message ?? failure?.error ?? res.statusText}`,
         {
           status: res.status,
           ...(failure?.error ? { wdaCode: failure.error } : {}),
-          ...(this.remedyFor(failure) ? { remedy: this.remedyFor(failure)! } : {}),
+          ...(remedy ? { remedy } : {}),
         },
       );
     }
