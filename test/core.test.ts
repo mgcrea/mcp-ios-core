@@ -957,6 +957,32 @@ describe("the WebDriverAgent client", () => {
     expect((err as Error).message).toContain("cannot see any foreground application");
   });
 
+  it("keeps the session when an element goes stale, and says to look it up again", async () => {
+    // The screen changed between finding the element and reading it. The
+    // session is healthy: recreating it and retrying the same dead element id
+    // used to end in "cannot see any foreground application".
+    const log: WdaRequest[] = [];
+    const c = client(
+      wdaMock(
+        {
+          "/rect": () =>
+            failure(404, {
+              error: "stale element reference",
+              message:
+                'The previously found element "Save" Button is not present in the current view anymore',
+            }),
+        },
+        log,
+      ),
+      { noForegroundApp: "Authorize the runner." },
+    );
+    const err = await c.elementRect("E1").catch((e: unknown) => e);
+    expect(err).toMatchObject({ name: "WdaError", wdaCode: "stale element reference" });
+    expect((err as { remedy?: string }).remedy).toMatch(/screen changed/i);
+    expect((err as Error).message).not.toContain("foreground application");
+    expect(log.filter((r) => r.path === "/session")).toHaveLength(1);
+  });
+
   it("recognises the unauthorized XCTest lane by its domain and code", async () => {
     const c = client(
       async () =>

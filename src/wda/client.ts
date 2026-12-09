@@ -189,6 +189,11 @@ export class WdaClient {
         return this.remedies.noSuchElement;
       case "unexpected alert open":
         return "A system alert is on screen and is swallowing input. Dismiss it before retrying.";
+      case "stale element reference":
+        return (
+          "The screen changed after the element was found, so WebDriverAgent no longer has it. " +
+          "Retry the call: it looks the element up again."
+        );
       case "invalid element state":
         return "The element exists but cannot accept this action right now (disabled, or off screen).";
       default:
@@ -400,19 +405,22 @@ const asValueError = (value: unknown): WdaValueError | undefined => {
 /**
  * Whether the session should be thrown away and remade.
  *
- * The first three are WDA saying it has forgotten the session. The last two are
+ * The first three are WDA saying it has forgotten the session. The last one is
  * WDA saying it still has one but the app it points at is gone — the
  * `Application 'local.pid.0' is not running` failure, where pid 0 is the tell
  * that the handle is dead. That is not obviously the same condition, but the
  * fix is identical and there is no other route back: without it, every app
  * relaunch left `ui_tree` permanently broken until the runner was restarted by
  * hand.
+ *
+ * A stale *element* ("is not present in the current view anymore") is not on
+ * this list: the session is fine, and recreating it only retries the same dead
+ * element id. `remedyFor` answers it instead.
  */
 const isStaleSession = (err: WdaError): boolean =>
   err.wdaCode === "invalid session id" ||
   err.wdaCode === "no such session" ||
   err.message.includes("Session does not exist") ||
-  err.message.includes("is not present in the current view anymore") ||
   /Application .* is not running/.test(err.message);
 
 /**
