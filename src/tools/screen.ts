@@ -6,7 +6,7 @@ import { toolNames, type ScreenTargetRef } from "#/screen";
 import { captureScreen } from "#/screenshot";
 import { createArgs } from "#/tools/args";
 import { actionCopy, actionResult, sleep, type ScreenToolsConfig } from "#/tools/input";
-import { elementQuery, preferControls, withoutContainers } from "#/tools/locator";
+import { elementQuery, findPreferringControls, withoutContainers } from "#/tools/locator";
 import { okImage, wrap, wrapResult } from "#/tools/result";
 import { flattenTree } from "#/ui-tree";
 
@@ -258,14 +258,6 @@ export const registerScreenTools = <T extends ScreenTargetRef>(
     async ({ device, id, label, predicate, absent, timeout_ms, poll_ms, screenshot }) =>
       wrapResult(async () => {
         const base = elementQuery({ id, label, predicate }, names.uiTree);
-        // Same reasoning as tap_element: a bare label is carried by the
-        // container as well as the control, so waiting on one would return the
-        // moment the navigation bar existed. Unlike tap_element the fallback
-        // still leaves containers out, because a wait has no index to
-        // disambiguate with — but it does reach text and spinners, which are
-        // not controls and are most of what anyone waits for.
-        const query = label !== undefined ? preferControls(base) : base;
-        const fallback = label !== undefined ? withoutContainers(base) : undefined;
         const target = await host.resolveTarget(device);
         const wda = host.wda(target);
 
@@ -275,10 +267,16 @@ export const registerScreenTools = <T extends ScreenTargetRef>(
         let uuids: string[] = [];
         for (;;) {
           polls += 1;
-          uuids = await wda.findElements(query.using, query.value);
-          if (fallback && uuids.length === 0) {
-            uuids = await wda.findElements(fallback.using, fallback.value);
-          }
+          // Same reasoning as tap_element: a bare label is carried by the
+          // container as well as the control, so waiting on one would return the
+          // moment the navigation bar existed. Unlike tap_element the fallback
+          // still leaves containers out, because a wait has no index to
+          // disambiguate with — but it does reach text and spinners, which are
+          // not controls and are most of what anyone waits for.
+          uuids =
+            label !== undefined
+              ? (await findPreferringControls(wda, base, withoutContainers(base))).uuids
+              : await wda.findElements(base.using, base.value);
           if (uuids.length > 0 !== absent) break;
           if (Date.now() >= deadline) {
             throw new IosError(

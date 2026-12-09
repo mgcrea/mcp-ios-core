@@ -48,19 +48,23 @@ export const preferControls = (query: ElementQuery): ElementQuery => ({
 });
 
 /**
- * Search the narrowed query first and the caller's own one only when nothing
+ * Search the query narrowed to controls first, and `fallback` only when nothing
  * matched it, so a label lands on the control rather than on a container that
  * repeats it, without refusing a screen whose only affordance is a piece of
  * text. Two round trips only when no control carries the label.
+ *
+ * The fallback is the caller's own query unless it says otherwise: a wait has
+ * no index to disambiguate with, so it falls back past containers instead.
  */
 export const findPreferringControls = async (
   wda: WdaClient,
   query: ElementQuery,
+  fallback: ElementQuery = query,
 ): Promise<{ uuids: string[]; preferredControl: boolean }> => {
   const narrowed = preferControls(query);
   const controls = await wda.findElements(narrowed.using, narrowed.value);
   if (controls.length > 0) return { uuids: controls, preferredControl: true };
-  return { uuids: await wda.findElements(query.using, query.value), preferredControl: false };
+  return { uuids: await wda.findElements(fallback.using, fallback.value), preferredControl: false };
 };
 
 /**
