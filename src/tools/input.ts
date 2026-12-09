@@ -109,6 +109,20 @@ export const actionResult = async <T extends ScreenTargetRef>(
   );
 };
 
+/**
+ * What every action tool hands `actionResult` from the server's config.
+ *
+ * One place, because a field added here has to reach every tool that ends in
+ * a screenshot: `alertHint` was once added to the input tools and missed on
+ * `wait_for_element`, which reports alerts too.
+ */
+export const actionCopy = <T extends ScreenTargetRef>(
+  cfg: ScreenToolsConfig<T>,
+): { emptyRemedy: string; alertHint?: string } => ({
+  emptyRemedy: cfg.emptyScreenshotRemedy,
+  ...(cfg.alertHint ? { alertHint: cfg.alertHint } : {}),
+});
+
 const tapActions = (x: number, y: number, holdMs: number): PointerAction[] => [
   { type: "pointerMove", duration: 0, x, y },
   { type: "pointerDown", button: 0 },
@@ -166,10 +180,7 @@ export const registerInputTools = <T extends ScreenTargetRef>(
   const { host, naming } = cfg;
   const names = toolNames(naming);
   const { screenshotArg, settleArg, targetArg, xArg, yArg } = createArgs(naming);
-  const tail = {
-    emptyRemedy: cfg.emptyScreenshotRemedy,
-    ...(cfg.alertHint ? { alertHint: cfg.alertHint } : {}),
-  };
+  const tail = actionCopy(cfg);
   server.registerTool(
     names.tap,
     {

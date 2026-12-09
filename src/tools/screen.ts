@@ -5,7 +5,7 @@ import { IosError } from "#/errors";
 import { toolNames, type ScreenTargetRef } from "#/screen";
 import { renderScreenshot } from "#/screenshot";
 import { createArgs } from "#/tools/args";
-import { actionResult, sleep, type ScreenToolsConfig } from "#/tools/input";
+import { actionCopy, actionResult, sleep, type ScreenToolsConfig } from "#/tools/input";
 import { elementQuery, preferControls, withoutContainers } from "#/tools/locator";
 import { okImage, wrap, wrapResult } from "#/tools/result";
 import { flattenTree } from "#/ui-tree";
@@ -325,12 +325,7 @@ export const registerScreenTools = <T extends ScreenTargetRef>(
           },
           // No settle: the caller has just been told the screen changed, and
           // adding a pause on top of a wait they sized themselves is noise.
-          {
-            screenshot,
-            settleMs: 0,
-            emptyRemedy: cfg.emptyScreenshotRemedy,
-            ...(cfg.alertHint ? { alertHint: cfg.alertHint } : {}),
-          },
+          { screenshot, settleMs: 0, ...actionCopy(cfg) },
         );
       }),
   );
